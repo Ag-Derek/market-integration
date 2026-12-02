@@ -16,6 +16,7 @@ lists the pages it checks.
 |---|---|
 | `MTNGH DES` | Opens MTN Ghana's Description page |
 | `MTNGH GP` | Opens MTN Ghana's price chart |
+| `MTNGH DCF` | Opens MTN Ghana's earnings DCF valuation |
 | `MTNGH` or `MTNGH D` | Lists MTN Ghana's codes that start with what you typed |
 | `EQS` | Opens the stock screener |
 | `GC` | Opens the government yield curve. `GCX` and the instruments that `GC` finds (such as GCB) are listed below it |
@@ -35,6 +36,7 @@ exactly, Enter follows it. Otherwise Enter opens the highlighted row.
 |---|---|---|---|---|
 | `DES` | instrument | equity | Company description and figures | `/stock/{symbol}#description` |
 | `GP` | instrument | equity | Price chart with indicators | `/stock/{symbol}` |
+| `DCF` | instrument | equity | Earnings DCF valuation | `/stock/{symbol}#dcf` |
 | `EQS` | screen | | Stock screener | `/screener` |
 | `GC` | screen | | Government yield curve | `/yield-curve` |
 | `AUC` | screen | | T-bill and bond auctions | `/auctions` |
@@ -53,8 +55,8 @@ There are two kinds of code:
   The bar lists matching instruments under the screen codes, so typing
   a screen code never hides a symbol that starts with it.
 
-Planned instrument codes include `DCF` (once the DCF panel ships) and
-`NEWS` (once there is a headline feed). A code goes into the table only
+Planned instrument codes include `NEWS` (once there is a headline
+feed). A code goes into the table only
 when its screen exists, so the bar never links to a missing page.
 
 ## Adding a code

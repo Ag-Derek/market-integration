@@ -56,6 +56,8 @@ COMMANDS: dict[str, Command] = {c.code: c for c in (
             "/stock/{symbol}#description", ("equity",)),
     Command("GP", "Price chart with indicators", "instrument",
             "/stock/{symbol}", ("equity",)),
+    Command("DCF", "Earnings DCF valuation", "instrument",
+            "/stock/{symbol}#dcf", ("equity",)),
     Command("EQS", "Stock screener", "screen", "/screener"),
     Command("GC", "Government yield curve", "screen", "/yield-curve"),
     Command("AUC", "T-bill and bond auctions", "screen", "/auctions"),

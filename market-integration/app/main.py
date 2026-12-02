@@ -68,6 +68,7 @@ from app.commodities.prices import RETRY_SECONDS as COMMODITY_RETRY_SECONDS, Com
 from app.commodities.store import CommodityStore
 from app.commodities.worldbank import WorldBankClient
 from app.company import COMPANIES
+from app.company.dcf import dcf, risk_free_rate
 from app.company.figures import INDEX_NAME, calculated_figures, with_market_cap
 from app.company.index import BASE_LEVEL, simulated_gse_ci
 from app.company.performance import Day, days
@@ -791,6 +792,58 @@ async def get_seasonality(symbol: str):
         )
     series = days(await aggregator.get_candles(symbol, "1d")) if symbol in connector.symbols else []
     return {"symbol": symbol, "currency": FX_BASE, **seasonality(series, datetime.now(timezone.utc).date())}
+
+
+@app.get("/dcf/{symbol}")
+async def get_dcf(
+    symbol: str,
+    discount_rate: Optional[float] = Query(None, gt=0, le=100),
+    equity_risk_premium: Optional[float] = Query(None, ge=0, le=50),
+    growth: Optional[float] = Query(None, gt=-100, le=100),
+    terminal_growth: Optional[float] = Query(None, gt=-100, le=50),
+    years: Optional[int] = Query(None),
+):
+    """An equity's earnings DCF (app/company/dcf.py): the value of one
+    share from its latest EPS, grown for `years` then for ever, and
+    discounted at the GoG 10-year yield plus an equity risk premium.
+    Every assumption (percent a year) can be overridden by its query
+    parameter; the response says which were. `value` is null, with a
+    `reason`, for loss-makers and companies without GHS EPS. 404 for
+    unknown symbols and for bills and bonds; 422 for assumptions that
+    don't value (terminal growth at or above the discount rate)."""
+    symbol = symbol.upper()
+    instrument = INSTRUMENTS.get(symbol)
+    if instrument is None:
+        raise HTTPException(status_code=404, detail=f"Unknown instrument '{symbol}'")
+    if instrument.asset_class != "equity":
+        raise HTTPException(
+            status_code=404, detail=f"'{symbol}' is a {instrument.asset_class}; the DCF is for equities"
+        )
+    company = await asyncio.to_thread(company_store.get, symbol) or Company(symbol=symbol)
+    quote = processor.get_latest(symbol)
+    if isinstance(quote, MarketData):
+        price, priced_at, basis = quote.vwap, quote.timestamp, "session VWAP (GSE closing price)"
+    else:
+        now = datetime.now(timezone.utc)
+        daily = days(await aggregator.get_candles(symbol, "1d", now - FIGURES_HISTORY)) \
+            if symbol in connector.symbols else []
+        if daily:
+            price, priced_at, basis = daily[-1].close, daily[-1].on, "latest daily close (no live quote)"
+        else:
+            price, priced_at, basis = None, None, "no price"
+    try:
+        curve = fixed_income.curve(None)
+    except ValueError:
+        curve = None
+    try:
+        body = dcf(
+            company, price, priced_at, basis, risk_free_rate(curve),
+            equity_risk_premium=equity_risk_premium, discount_rate=discount_rate,
+            growth=growth, terminal_growth=terminal_growth, years=years,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"symbol": symbol, **body}
 
 
 # Daily history the figures need: a year for the 52-week range, total
@@ -2511,6 +2564,12 @@ async def description_script():
 async def seasonality_script():
     """The stock page's Seasonality view, over /seasonality/{symbol}."""
     return FileResponse(STATIC_DIR / "seasonality.js", media_type="text/javascript")
+
+
+@app.get("/static/dcf.js")
+async def dcf_script():
+    """The stock page's DCF view, over /dcf/{symbol}."""
+    return FileResponse(STATIC_DIR / "dcf.js", media_type="text/javascript")
 
 
 @app.get("/static/indicators.js")

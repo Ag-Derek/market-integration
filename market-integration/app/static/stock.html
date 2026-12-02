@@ -222,7 +222,7 @@
   .view-link:hover { color: var(--ink); background: var(--panel); }
   .view-link[aria-current="page"] { color: var(--ink); background: var(--panel); border-color: var(--line); }
   .view-link:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
-  #description, #seasonality { margin-top: 16px; }
+  #description, #seasonality, #dcf { margin-top: 16px; }
 
   .price-row {
     display: flex;
@@ -538,6 +538,7 @@
     <a class="view-link" id="viewOverview" href="#overview">Overview</a>
     <a class="view-link" id="viewDescription" href="#description">Description</a>
     <a class="view-link" id="viewSeasonality" href="#seasonality">Seasonality</a>
+    <a class="view-link" id="viewDcf" href="#dcf">DCF</a>
   </nav>
 
   <p class="des-ccy-note" id="desCcyNote" hidden>
@@ -545,6 +546,7 @@
   </p>
   <div id="description" hidden></div>
   <div id="seasonality" hidden></div>
+  <div id="dcf" hidden></div>
 
   <div id="overview">
   <section class="card chart-card">
@@ -622,6 +624,7 @@
 <script src="/static/search.js"></script>
 <script src="/static/description.js"></script>
 <script src="/static/seasonality.js"></script>
+<script src="/static/dcf.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1853,8 +1856,8 @@
   });
 
   // ---------------------------------------------------------------- views
-  // #overview (the default) or #description[/tab]; the quote header stays
-  // on top of both.
+  // #overview (the default), #description[/tab], #seasonality or #dcf;
+  // the quote header stays on top of all of them.
 
   const des = Description.mount($("description"), {
     symbol: SYMBOL,
@@ -1875,14 +1878,14 @@
   });
 
   const sea = Seasonality.mount($("seasonality"), { symbol: SYMBOL });
+  const dcf = Dcf.mount($("dcf"), { symbol: SYMBOL });
+  const VIEWS = ["overview", "description", "seasonality", "dcf"];
 
   function route() {
     const parts = location.hash.replace(/^#/, "").split("/");
-    const view = parts[0] === "description" || parts[0] === "seasonality" ? parts[0] : "overview";
-    $("overview").hidden = view !== "overview";
-    $("description").hidden = view !== "description";
-    $("seasonality").hidden = view !== "seasonality";
-    [["overview", "viewOverview"], ["description", "viewDescription"], ["seasonality", "viewSeasonality"]].forEach(function (v) {
+    const view = VIEWS.indexOf(parts[0]) > 0 ? parts[0] : "overview";
+    VIEWS.forEach(function (v) { $(v).hidden = v !== view; });
+    [["overview", "viewOverview"], ["description", "viewDescription"], ["seasonality", "viewSeasonality"], ["dcf", "viewDcf"]].forEach(function (v) {
       if (v[0] === view) $(v[1]).setAttribute("aria-current", "page"); else $(v[1]).removeAttribute("aria-current");
     });
     if (view === "description") {
@@ -1892,6 +1895,7 @@
       des.hide();
     }
     if (view === "seasonality") sea.show(); else sea.hide();
+    if (view === "dcf") dcf.show(); else dcf.hide();
     // Canvases hidden in another view have no size; draw them now.
     if (view === "overview") requestAnimationFrame(function () { drawChart(); drawSpark(); });
     renderCurrencyLabels();
