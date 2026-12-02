@@ -26,6 +26,8 @@ def _codes(result):
     ("mtngh des", "/stock/MTNGH#description"),
     ("  MTNGH    gp  ", "/stock/MTNGH"),
     ("GCB DES", "/stock/GCB#description"),
+    ("MTNGH DCF", "/stock/MTNGH#dcf"),
+    ("gcb dcf", "/stock/GCB#dcf"),
 ])
 def test_symbol_and_code_resolve_to_the_screen(text, url):
     result = resolve(text, INSTRUMENTS)
@@ -37,15 +39,16 @@ def test_a_symbol_alone_lists_its_codes_in_table_order():
     result = resolve("MTNGH", INSTRUMENTS)
     assert result["kind"] == "instrument"
     assert result["symbol"] == "MTNGH" and result["name"] == "Scancom PLC (MTN Ghana)"
-    assert _codes(result) == ["DES", "GP"]
+    assert _codes(result) == ["DES", "GP", "DCF"]
     assert result["url"] is None
     assert result["options"][0]["url"] == "/stock/MTNGH#description"
 
 
 def test_a_partial_code_narrows_the_list_without_going_anywhere():
     result = resolve("MTNGH D", INSTRUMENTS)
-    assert _codes(result) == ["DES"]
+    assert _codes(result) == ["DES", "DCF"]
     assert result["url"] is None
+    assert _codes(resolve("MTNGH DC", INSTRUMENTS)) == ["DCF"]
 
 
 @pytest.mark.parametrize("text", ["MTNGH XYZ", "MTNGH DESX", "MTNGH DES EXTRA"])
@@ -54,9 +57,10 @@ def test_an_unknown_code_falls_back_to_search(text):
 
 
 def test_codes_only_apply_to_their_asset_classes():
-    # DES and GP are equity screens; a bond has no codes yet, so its
+    # DES, GP and DCF are equity screens; a bond has no codes yet, so its
     # symbol goes to the search, which opens /bond/{symbol}.
     assert resolve("GHGGOG069931 DES", INSTRUMENTS)["kind"] == "search"
+    assert resolve("GHGGOG069931 DCF", INSTRUMENTS)["kind"] == "search"
     assert resolve("GHGGOG069931", INSTRUMENTS)["kind"] == "search"
 
 
@@ -149,7 +153,7 @@ def test_a_screen_code_after_a_symbol_is_not_an_instrument_code():
     assert resolve("MTNGH EQS", INSTRUMENTS)["kind"] == "search"
 
 
-@pytest.mark.parametrize("text", ["", "   ", "fan milk", "NOPE", "NOPE DES", "DES", "GP", "EQS SCREEN", "GC CURVE", "AUC BILLS", "ECO CPI", "FXC USD", "GCX COCOA"])
+@pytest.mark.parametrize("text", ["", "   ", "fan milk", "NOPE", "NOPE DES", "DES", "GP", "DCF", "EQS SCREEN", "GC CURVE", "AUC BILLS", "ECO CPI", "FXC USD", "GCX COCOA"])
 def test_anything_else_falls_back_to_search(text):
     assert resolve(text, INSTRUMENTS) == {"kind": "search", "q": " ".join(text.split())}
 
