@@ -21,6 +21,11 @@
  * the display currency, at least two: GH₵0.70 is US$0.0595, ₦79.07.
  * Until the rates load, or if they can't be had, everything is in cedis
  * and the picker says why.
+ *
+ * While the Bank of Ghana is down and its fix has fallen behind,
+ * /fx/rates serves ExchangeRate-API's rates instead (app/fx/backup.py).
+ * The picker then says so ("Backup 2 Dec") and shows the "Rates By
+ * Exchange Rate API" link its terms require on any page using them.
  */
 (function () {
   "use strict";
@@ -42,6 +47,10 @@
   .cur-pick select:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
   .cur-pick select:disabled { cursor: default; color: var(--ink-faint); }
   .cur-note:empty { display: none; }
+  .cur-note.backup { color: var(--gold, #D9A44C); }
+  .cur-attr { font-size: 11px; color: var(--ink-faint); white-space: nowrap; }
+  .cur-attr:hover { color: var(--ink-soft); }
+  .cur-attr[hidden] { display: none; }
   @media (max-width: 620px) { .cur-note { display: none; } }
   `;
 
@@ -92,10 +101,12 @@
     return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: year });
   }
 
+  function isBackup() { return current.code !== "GHS" && current.source != null && current.source !== "bog"; }
+
   // Beside the picker: "BoG 5 Oct", the source and day of the rate.
   function note() {
     if (current.code === "GHS") return failed && wanted !== "GHS" ? "Rates unavailable" : "";
-    return "BoG " + fmtDay(current.date, true);
+    return (isBackup() ? "Backup " : "BoG ") + fmtDay(current.date, true);
   }
 
   // On hover: "GH₵11.7650 = US$1 · Bank of Ghana interbank mid-rate, 5 Oct 2026".
@@ -103,6 +114,11 @@
     if (current.code === "GHS") {
       if (failed) return "Exchange rates unavailable: prices are in cedis";
       return rates ? "Show prices in another currency, at Bank of Ghana rates" : "Loading exchange rates…";
+    }
+    if (isBackup()) {
+      const bog = rates && rates.backup && rates.backup.bog_as_of;
+      return "GH₵" + (1 / current.per_ghs).toFixed(4) + " = " + current.symbol.trim() + "1 · ExchangeRate-API indicative mid-rate, " +
+        fmtDay(current.date) + ". The Bank of Ghana's rates are unavailable" + (bog ? " (latest fix " + fmtDay(bog) + ")" : "") + ".";
     }
     return "GH₵" + (1 / current.per_ghs).toFixed(4) + " = " + current.symbol.trim() + "1 · Bank of Ghana interbank mid-rate, " +
       fmtDay(current.date);
@@ -112,7 +128,8 @@
 
   function apply() {
     const next = byCode[wanted] || BASE;
-    const changed = next.code !== current.code || next.per_ghs !== current.per_ghs || next.date !== current.date;
+    const changed = next.code !== current.code || next.per_ghs !== current.per_ghs || next.date !== current.date ||
+      next.source !== current.source;
     current = next;
     pickers.forEach(paintPicker);
     if (changed) listeners.forEach(function (fn) { try { fn(current.code); } catch (e) { console.error(e); } });
@@ -169,7 +186,14 @@
     p.select.value = current.code;
     p.select.disabled = !rates;
     p.note.textContent = note();
+    p.note.classList.toggle("backup", isBackup());
     p.label.title = detail();
+    const backup = isBackup() && rates && rates.backup;
+    p.attr.hidden = !backup;
+    if (backup) {
+      p.attr.textContent = rates.backup.attribution;
+      p.attr.href = rates.backup.attribution_url;
+    }
   }
 
   function mount(container) {
@@ -189,7 +213,16 @@
     label.appendChild(noteEl);
     label.appendChild(select);
     container.appendChild(label);
-    const p = { label: label, select: select, note: noteEl };
+    // The backup source's required credit, shown only while prices are
+    // converted at its rates. Outside the label, so a click follows the
+    // link rather than opening the select.
+    const attr = document.createElement("a");
+    attr.className = "cur-attr";
+    attr.target = "_blank";
+    attr.rel = "noopener";
+    attr.hidden = true;
+    container.appendChild(attr);
+    const p = { label: label, select: select, note: noteEl, attr: attr };
     pickers.push(p);
     fillPicker(p);
     paintPicker(p);

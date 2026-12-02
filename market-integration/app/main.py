@@ -105,6 +105,8 @@ from app.fx.overnight import (
     CentralBankClient,
     OvernightRates,
 )
+from app.fx.backup import ATTRIBUTION as FX_BACKUP_ATTRIBUTION, ATTRIBUTION_URL as FX_BACKUP_URL
+from app.fx.backup import SOURCE_NAME as FX_BACKUP_SOURCE, ExchangeRateApiClient
 from app.fx.rates import RETRY_SECONDS as FX_RETRY_SECONDS, FxRates
 from app.fx.store import FxStore, OvernightStore
 from app.gateways.notification_gateway import NotificationGateway
@@ -330,7 +332,8 @@ commodity_watchlist_store = WatchlistStore(config.DB_PATH, table="commodity_watc
 drawing_store = DrawingStore(config.DB_PATH)
 # Bank of Ghana interbank FX fixes for showing prices in other
 # currencies: pulled from BoG's site and kept across restarts; see app/fx/.
-fx_rates = FxRates(FxStore(config.DB_PATH), BankOfGhanaClient())
+fx_rates = FxRates(FxStore(config.DB_PATH), BankOfGhanaClient(),
+                   backup=ExchangeRateApiClient() if config.FX_BACKUP_ENABLED else None)
 # SOFR, €STR and SONIA, the foreign legs of synthetic forwards: pulled
 # from the NY Fed, ECB and BoE and kept across restarts; see app/fx/overnight.py.
 overnight_rates = OvernightRates(OvernightStore(config.DB_PATH), CentralBankClient())
@@ -471,7 +474,7 @@ async def health():
             # The headline numbers from /metrics.
             "metrics": metrics.summary(pipeline_metrics()),
             # Bank of Ghana FX rates: the latest fix held and the last
-            # pull. Not a component: prices still flow without them, and
+            # pull, and whether backup rates stand in. Not a component: prices still flow without them, and
             # pages then show cedis.
             "fx": fx_rates.describe(),
             # The overnight benchmarks behind synthetic forwards, likewise.
@@ -1250,7 +1253,12 @@ async def get_fx_rates(day: Optional[date] = Query(None, alias="date")):
     the history held. Each row also has the fix before it
     (`previous_mid`, `previous_date`) and the move since (`change_percent`,
     in the cedis-per-unit rate: positive means the cedi weakened), null
-    when the history starts there. See app/fx/."""
+    when the history starts there. See app/fx/.
+
+    While BoG is down and its fix has fallen behind, the latest rates
+    are ExchangeRate-API's instead (app/fx/backup.py): those rows have
+    `source` "exchangerate-api" and no buying or selling, and `backup`
+    carries the attribution its terms require pages to show."""
     _require_fx()
     rows = []
     for code in fx_rates.currencies():
@@ -1268,9 +1276,10 @@ async def get_fx_rates(day: Optional[date] = Query(None, alias="date")):
             "date": rate.date.isoformat(),
             "ghs_per_unit": rate.mid,
             "per_ghs": rate.per_ghs,
-            "buying": rate.buying,
-            "selling": rate.selling,
+            "buying": rate.buying if rate.source == "bog" else None,
+            "selling": rate.selling if rate.source == "bog" else None,
             "source_pair": rate.source_pair,
+            "source": rate.source,
             "previous_date": prev.date.isoformat() if prev else None,
             "previous_mid": prev.mid if prev else None,
             "change_percent": (rate.mid / prev.mid - 1) * 100 if prev else None,
@@ -1286,6 +1295,30 @@ async def get_fx_rates(day: Optional[date] = Query(None, alias="date")):
         "as_of": max(r["date"] for r in rows),
         "currencies": rows,
         "status": fx_rates.describe(),
+        "backup": _fx_backup_note(rows),
+    }
+
+
+def _spot_source(rate: FxRate) -> str:
+    """Where a spot rate came from, as the calculators label it."""
+    if rate.source == "bog":
+        return "Bank of Ghana interbank mid"
+    return f"ExchangeRate-API indicative mid (backup: Bank of Ghana unavailable). {FX_BACKUP_ATTRIBUTION}"
+
+
+def _fx_backup_note(rows: list[dict]) -> Optional[dict]:
+    """What a page must say when any of `rows` is a backup rate: where
+    it's from, the attribution ExchangeRate-API's terms require, and how
+    far behind BoG is. None when every row is BoG's."""
+    if not any(r["source"] != "bog" for r in rows):
+        return None
+    return {
+        "source": FX_BACKUP_SOURCE,
+        "attribution": FX_BACKUP_ATTRIBUTION,
+        "attribution_url": FX_BACKUP_URL,
+        "bog_as_of": fx_rates.bog_as_of.isoformat() if fx_rates.bog_as_of else None,
+        "note": "The Bank of Ghana's rates are unavailable, so these are indicative mid rates "
+                "from ExchangeRate-API, with no buying or selling rate.",
     }
 
 
@@ -1403,6 +1436,7 @@ async def fx_forwards():
             "name": CURRENCIES[code][0],
             "spot": spot.mid,
             "spot_date": spot.date.isoformat(),
+            "spot_source": spot.source,
             "foreign_rate": {
                 "benchmark": bench.name, "rate": foreign.rate, "date": foreign.date.isoformat(),
                 "day_count": f"ACT/{bench.basis}", "publisher": bench.publisher, "url": bench.url,
@@ -1423,7 +1457,8 @@ async def fx_forwards():
             "points": [{"security": r.security, "tenor_days": r.tenor_days, "rate": r.interest_rate,
                         "issue_date": r.issue_date.isoformat(), "tender": r.tender} for r in bills],
         },
-        "spot_source": FX_SOURCE,
+        "spot_source": FX_SOURCE if all(p["spot_source"] == "bog" for p in pairs) else FX_BACKUP_SOURCE,
+        "backup": _fx_backup_note([{"source": p["spot_source"]} for p in pairs]) if pairs else None,
         "pairs": pairs,
         "unavailable": unavailable,
         "status": overnight_rates.describe(),
@@ -1799,7 +1834,7 @@ async def calc_fx_option(req: FxOptionRequest):
     else:
         spot = fix.mid
         inputs.append(_input("spot", f"Spot {code}/GHS", spot, "GH₵ per unit", "market", fix.date,
-                             "Bank of Ghana interbank mid"))
+                             _spot_source(fix)))
 
     # Cedi rate: the T-bill curve at the option's life.
     if req.ghs_rate is not None:
@@ -1973,7 +2008,7 @@ async def calc_fx_swap(req: FxSwapRequest):
     else:
         spot = fix.mid
         inputs.append(_input("spot", f"Spot {code}/GHS", spot, "GH₵ per unit", "market", fix.date,
-                             "Bank of Ghana interbank mid"))
+                             _spot_source(fix)))
     spot_date = fix.date if fix is not None else today
 
     def resolve(tenor: Optional[str], given: Optional[date], default: str) -> tuple[date, Optional[str]]:

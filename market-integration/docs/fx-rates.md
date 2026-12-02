@@ -57,8 +57,9 @@ As measured on 6 Oct 2026, a 2,000-row page takes BoG 1–2 seconds.
   again.
 - **Failures.** A failed pull is logged, shown in `/health` under
   `fx.last_error`, and retried after 5 minutes. Rates already stored stay in
-  use, so a BoG outage only makes them older. `fx` is not one of `/health`'s
-  components: the market data service is still healthy without it.
+  use, so a short BoG outage only makes them older. A long one brings in the
+  backup rates (next section). `fx` is not one of `/health`'s components: the
+  market data service is still healthy without it.
 - **Offline.** `FX_REFRESH_SECONDS=0` never pulls, and conversion uses
   whatever is stored. The tests run this way and never call BoG.
 - **Scheduled job.** The service only pulls while it's running.
@@ -86,6 +87,66 @@ As measured on 6 Oct 2026, a 2,000-row page takes BoG 1–2 seconds.
   ```
 
   Rows pulled as part of the history only show when they were backfilled.
+
+## Backup rates (ExchangeRate-API)
+
+BoG has no API and its site does go down: on 2 Dec 2026 every page,
+the homepage included, timed out. So `app/fx/backup.py` keeps a second
+source in reserve: [ExchangeRate-API](https://www.exchangerate-api.com)'s
+open access endpoint, `https://open.er-api.com/v6/latest/GHS`. It needs no
+key, covers all 16 of our currencies, and updates once a day.
+
+**When it's used.** Only while both of these hold:
+
+1. The latest pull from BoG failed (`fx.last_error` is set), and
+2. BoG's latest fix is older than the business day before today. BoG
+   publishes on business days, so on a Monday Friday's fix is still current,
+   and a BoG holiday alone never triggers the backup.
+
+It's fetched after a failed pull that finds BoG behind, at most every 6 hours
+(`BACKUP_REFRESH_SECONDS`), and only used if it's newer than BoG's fix. The
+first pull from BoG that succeeds retires it. `FX_BACKUP_ENABLED=0` turns the
+backup off.
+
+**What it covers.** Backup rates stand in for days after BoG's latest fix:
+`latest()`, `on()` and `per_ghs()` return them, so the currency picker, chart
+conversion, cross rates, forwards and hedging calculators all carry on. Every
+day BoG has a fix for stays BoG's, and so does history (`/graph`, the
+option calculator's volatility, commodity prices in cedis).
+
+**How it's labelled.**
+
+| Where | What it says |
+|---|---|
+| `/fx/rates` | Backup rows have `source: "exchangerate-api"`, and `buying` and `selling` are null (no spread is published). `backup` carries the note and the attribution. `status.backup` says whether it's active and when it was fetched |
+| `/fx/forwards` | Each pair's `spot_source`, and `backup` as above |
+| Hedging calculators | The spot input's note names ExchangeRate-API |
+| FX page | A notice above the rates, with the attribution link |
+| Currency picker (ticker and stock pages) | "Backup 2 Dec" instead of "BoG 2 Dec", and the attribution link beside it |
+| `/health` | `fx.backup` |
+
+**The terms** ([terms](https://www.exchangerate-api.com/terms),
+[open access docs](https://www.exchangerate-api.com/docs/free), read
+2 Dec 2026):
+
+- Commercial use is allowed, free plan included.
+- Pages that use the rates must link "Rates By Exchange Rate API" to
+  `https://www.exchangerate-api.com`. The FX page and the currency picker do,
+  whenever a backup rate is in use.
+- The data may be cached for our own use but **not redistributed**, "in any
+  product or service that offers programmatic or automatic access to exchange
+  rate data". So backup rates are held in memory only, never written to
+  `fx_rates`. `/fx/rates` is the pages' own endpoint; if this service ever
+  offers its FX data to outside clients, the backup rows must be left out of
+  that.
+- The rates are "indicative midpoint rates", "only suitable for informational
+  or illustrative purposes", not for transactions. BoG's fix remains the
+  reference; the notice says these are indicative.
+- The open endpoint is rate limited (HTTP 429 for 20 minutes); one request
+  every 6 hours at most is well inside it.
+- The free plan "is subject to change at any time". If the endpoint goes
+  away, the backup fails quietly (`fx.backup.last_error`) and the service
+  behaves as before: BoG's stored rates, getting older.
 
 ## Data quirks
 

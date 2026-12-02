@@ -284,6 +284,7 @@ market-integration/
 │   │
 │   ├── fx/
 │   │   ├── bog.py                 # pulls BoG's interbank FX fixes
+│   │   ├── backup.py              # ExchangeRate-API rates, used only while BoG is down and behind
 │   │   ├── store.py               # fx_rates SQLite table, every fix as published
 │   │   ├── rates.py               # latest fix / fix in force on a day, conversion
 │   │   ├── forwards.py            # cross rates and synthetic forwards (covered interest parity)
