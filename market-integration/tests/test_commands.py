@@ -109,6 +109,20 @@ def test_e_lists_both_e_codes_in_table_order():
     assert _codes(result) == ["EQS", "ECO"] and result["url"] is None
 
 
+@pytest.mark.parametrize("text", ["fxc", "FXC", " Fxc "])
+def test_fxc_opens_the_fx_rates(text):
+    assert resolve(text, INSTRUMENTS) == {
+        "kind": "screen",
+        "options": [{"code": "FXC", "title": "FX rates, crosses and forwards", "url": "/fx"}],
+        "url": "/fx",
+    }
+
+
+def test_a_partial_fxc_lists_it_without_going():
+    result = resolve("FX", INSTRUMENTS)
+    assert result["kind"] == "screen" and _codes(result) == ["FXC"] and result["url"] is None
+
+
 def test_gc_does_not_take_over_gcb():
     # Symbols match whole: GC is the yield curve, GCB is still GCB Bank,
     # with its own codes.
@@ -121,7 +135,7 @@ def test_a_screen_code_after_a_symbol_is_not_an_instrument_code():
     assert resolve("MTNGH EQS", INSTRUMENTS)["kind"] == "search"
 
 
-@pytest.mark.parametrize("text", ["", "   ", "fan milk", "NOPE", "NOPE DES", "DES", "GP", "EQS SCREEN", "GC CURVE", "AUC BILLS", "ECO CPI"])
+@pytest.mark.parametrize("text", ["", "   ", "fan milk", "NOPE", "NOPE DES", "DES", "GP", "EQS SCREEN", "GC CURVE", "AUC BILLS", "ECO CPI", "FXC USD"])
 def test_anything_else_falls_back_to_search(text):
     assert resolve(text, INSTRUMENTS) == {"kind": "search", "q": " ".join(text.split())}
 
