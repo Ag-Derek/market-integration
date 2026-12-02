@@ -123,6 +123,20 @@ def test_a_partial_fxc_lists_it_without_going():
     assert result["kind"] == "screen" and _codes(result) == ["FXC"] and result["url"] is None
 
 
+@pytest.mark.parametrize("text", ["gcx", "GCX", " Gcx "])
+def test_gcx_opens_the_commodities(text):
+    assert resolve(text, INSTRUMENTS) == {
+        "kind": "screen",
+        "options": [{"code": "GCX", "title": "Commodity prices", "url": "/commodities"}],
+        "url": "/commodities",
+    }
+
+
+def test_gc_lists_gcx_below_it_and_still_opens_the_yield_curve():
+    result = resolve("GC", INSTRUMENTS)
+    assert _codes(result) == ["GC", "GCX"] and result["url"] == "/yield-curve"
+
+
 def test_gc_does_not_take_over_gcb():
     # Symbols match whole: GC is the yield curve, GCB is still GCB Bank,
     # with its own codes.
@@ -135,7 +149,7 @@ def test_a_screen_code_after_a_symbol_is_not_an_instrument_code():
     assert resolve("MTNGH EQS", INSTRUMENTS)["kind"] == "search"
 
 
-@pytest.mark.parametrize("text", ["", "   ", "fan milk", "NOPE", "NOPE DES", "DES", "GP", "EQS SCREEN", "GC CURVE", "AUC BILLS", "ECO CPI", "FXC USD"])
+@pytest.mark.parametrize("text", ["", "   ", "fan milk", "NOPE", "NOPE DES", "DES", "GP", "EQS SCREEN", "GC CURVE", "AUC BILLS", "ECO CPI", "FXC USD", "GCX COCOA"])
 def test_anything_else_falls_back_to_search(text):
     assert resolve(text, INSTRUMENTS) == {"kind": "search", "q": " ".join(text.split())}
 
