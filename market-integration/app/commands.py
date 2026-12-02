@@ -61,6 +61,7 @@ COMMANDS: dict[str, Command] = {c.code: c for c in (
     Command("AUC", "T-bill and bond auctions", "screen", "/auctions"),
     Command("ECO", "Economic calendar and policy rate", "screen", "/calendar"),
     Command("FXC", "FX rates, crosses and forwards", "screen", "/fx"),
+    Command("GCX", "Commodity prices", "screen", "/commodities"),
 )}
 
 

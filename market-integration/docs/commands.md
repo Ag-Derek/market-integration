@@ -18,10 +18,11 @@ lists the pages it checks.
 | `MTNGH GP` | Opens MTN Ghana's price chart |
 | `MTNGH` or `MTNGH D` | Lists MTN Ghana's codes that start with what you typed |
 | `EQS` | Opens the stock screener |
-| `GC` | Opens the government yield curve. The instruments that `GC` finds (such as GCB) are listed below it |
+| `GC` | Opens the government yield curve. `GCX` and the instruments that `GC` finds (such as GCB) are listed below it |
 | `AUC` | Opens the T-bill and bond auctions |
 | `ECO` | Opens the economic calendar and policy rate |
 | `FXC` | Opens the FX rates, crosses and forwards |
+| `GCX` | Opens the commodity prices (GCX spot contracts and world reference prices) |
 | anything else | Shows the instrument search results, as in the header search |
 
 Case and extra spaces don't matter. Use ↑/↓ to move, Tab to complete
@@ -39,6 +40,7 @@ exactly, Enter follows it. Otherwise Enter opens the highlighted row.
 | `AUC` | screen | | T-bill and bond auctions | `/auctions` |
 | `ECO` | screen | | Economic calendar and policy rate | `/calendar` |
 | `FXC` | screen | | FX rates, crosses and forwards | `/fx` |
+| `GCX` | screen | | Commodity prices | `/commodities` |
 
 There are two kinds of code:
 
@@ -46,7 +48,7 @@ There are two kinds of code:
   only to their asset classes, so `<bond> DES` falls back to search,
   which opens the bond's own page.
 - **screen** codes stand alone (`<CODE>`), like `EQS` for the
-  screener. `GCX` (commodities) will be added here. Symbols are matched
+  screener. Symbols are matched
   whole, so `GC` opens the yield curve while `GCB` is still GCB Bank.
   The bar lists matching instruments under the screen codes, so typing
   a screen code never hides a symbol that starts with it.
