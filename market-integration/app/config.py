@@ -100,6 +100,12 @@ WATCHLIST_DEFAULT: list[str] = [
 # pulls: conversion uses whatever is already stored (tests, offline).
 FX_REFRESH_SECONDS: float = float(os.getenv("FX_REFRESH_SECONDS", "3600"))
 
+# Backup FX rates (app/fx/backup.py): when BoG pulls keep failing and its
+# latest fix is two business days or more old, convert at ExchangeRate-
+# API's daily rates instead, labelled as such. "0" turns the backup off,
+# so an outage only makes BoG's rates older.
+FX_BACKUP_ENABLED: bool = os.getenv("FX_BACKUP_ENABLED", "1") != "0"
+
 # Synthetic forwards (app/fx/overnight.py): how often to pull SOFR, €STR
 # and SONIA, in seconds. Each is published once a business day, and a
 # pull is a few KB from each publisher. 0 never pulls.

@@ -102,6 +102,7 @@
 
   .error { color: var(--gold); background: var(--gold-bg); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
   .error[hidden] { display: none; }
+  .error a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
   .empty { padding: 18px 16px; color: var(--ink-faint); font-size: 13px; }
 
   footer { margin-top: 26px; font-size: 12px; color: var(--ink-faint); line-height: 1.6; }
@@ -136,6 +137,7 @@
   </div>
 
   <div class="error" id="error" hidden></div>
+  <div class="error" id="backup" role="status" hidden></div>
 
   <section class="panel flush">
     <div class="panel-head">
@@ -280,13 +282,31 @@
       all = [{ code: body.base.code, name: body.base.name }].concat(body.currencies.map(function (c) {
         return { code: c.code, name: c.name };
       }));
-      $("refSub").textContent = "Bank of Ghana interbank fix, as of " + longDate(body.as_of) +
-        (body.date ? " (in force on " + longDate(body.date) + ")" : "");
+      $("refSub").textContent = (body.backup ? "Backup rates (ExchangeRate-API), as of " : "Bank of Ghana interbank fix, as of ") +
+        longDate(body.as_of) + (body.date ? " (in force on " + longDate(body.date) + ")" : "");
+      renderBackup(body.backup);
       $("sourceLink").href = body.source_url;
       if (!$("day").value) $("day").value = body.as_of;
       renderRates(body.currencies);
       renderChips();
     });
+  }
+
+  // While BoG is down: say whose rates these are, with the credit
+  // ExchangeRate-API's terms require on pages that show them.
+  function renderBackup(backup) {
+    const box = $("backup");
+    box.textContent = "";
+    box.hidden = !backup;
+    if (!backup) return;
+    box.appendChild(document.createTextNode(backup.note +
+      (backup.bog_as_of ? " The latest Bank of Ghana fix is " + longDate(backup.bog_as_of) + "." : "") +
+      " Cross rates and forwards use these rates until BoG is back. "));
+    const a = el("a", null, backup.attribution);
+    a.href = backup.attribution_url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    box.appendChild(a);
   }
 
   function renderRates(rows) {
@@ -298,7 +318,7 @@
       cur.appendChild(el("span", "code", r.code));
       cur.appendChild(el("span", "name", r.name));
       tr.appendChild(cur);
-      tr.appendChild(el("td", "l num muted", r.source_pair));
+      tr.appendChild(el("td", "l num muted", r.source === "bog" ? r.source_pair : "Backup"));
       tr.appendChild(el("td", "num", rate(r.buying)));
       tr.appendChild(el("td", "num", rate(r.selling)));
       tr.appendChild(el("td", "num", rate(r.ghs_per_unit)));

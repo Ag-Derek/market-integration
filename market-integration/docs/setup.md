@@ -149,7 +149,11 @@ fetch only new fixes. `FX_REFRESH_SECONDS` (default 3600) sets how often
 it checks; 0 never pulls, for offline work, and the pages then stay in
 cedis unless rates were stored earlier. If BoG can't be reached, the
 service keeps converting at the rates it already has and `/health` says
-why under `fx`.
+why under `fx`. If BoG's fix falls two business days or more behind
+while pulls keep failing, it converts at ExchangeRate-API's daily rates
+instead (open.er-api.com, no key), labelled as such on the pages; set
+`FX_BACKUP_ENABLED=0` to turn that off. See
+[fx-rates.md](fx-rates.md#backup-rates-exchangerate-api).
 
 The service only pulls while it's running. To keep the rates current
 when it isn't, schedule the same pull as a daily job, `python -m

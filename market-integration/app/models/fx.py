@@ -15,6 +15,9 @@ class FxRate(BaseModel):
     buying: float
     selling: float
     source_pair: str     # as BoG publishes it, e.g. USDGHS or GHSNGN
+    # "bog", or "exchangerate-api" for a backup rate used while BoG is
+    # down (app/fx/backup.py), which has no buy/sell spread.
+    source: str = "bog"
 
     @property
     def per_ghs(self) -> float:
