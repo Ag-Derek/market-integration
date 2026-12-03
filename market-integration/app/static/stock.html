@@ -546,7 +546,10 @@
   </p>
   <div id="description" hidden></div>
   <div id="seasonality" hidden></div>
-  <div id="dcf" hidden></div>
+  <div id="dcf" hidden>
+    <div id="valuation"></div>
+    <div id="dcfEarnings" hidden></div>
+  </div>
 
   <div id="overview">
   <section class="card chart-card">
@@ -625,6 +628,7 @@
 <script src="/static/description.js"></script>
 <script src="/static/seasonality.js"></script>
 <script src="/static/dcf.js"></script>
+<script src="/static/valuation.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1878,7 +1882,12 @@
   });
 
   const sea = Seasonality.mount($("seasonality"), { symbol: SYMBOL });
-  const dcf = Dcf.mount($("dcf"), { symbol: SYMBOL });
+  // FCF and WACC valuation; the earnings DCF stands in for companies
+  // whose files have no cash flow figures yet.
+  const dcf = Valuation.mount($("valuation"), {
+    symbol: SYMBOL,
+    fallback: { root: $("dcfEarnings"), view: Dcf.mount($("dcfEarnings"), { symbol: SYMBOL }) },
+  });
   const VIEWS = ["overview", "description", "seasonality", "dcf"];
 
   function route() {
