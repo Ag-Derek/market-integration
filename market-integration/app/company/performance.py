@@ -132,7 +132,8 @@ MIN_BETA_OBSERVATIONS = 30
 
 def beta(stock: Sequence[Day], index: Sequence[Day], today: date) -> Optional[dict]:
     """Slope of the stock's daily returns on the index's over the last
-    year: cov(stock, index) / var(index), on the days both have a return.
+    year: cov(stock, index) / var(index), on the days both have a return,
+    with the regression's R² (null if the stock never moved).
     None with fewer than MIN_BETA_OBSERVATIONS days, or an index that
     didn't move."""
     since = today - timedelta(days=365)
@@ -147,4 +148,7 @@ def beta(stock: Sequence[Day], index: Sequence[Day], today: date) -> Optional[di
     if var_i == 0:
         return None
     cov = sum((p[0] - mean_s) * (p[1] - mean_i) for p in pairs) / (n - 1)
-    return {"value": round(cov / var_i, 4), "observations": n, "from": since.isoformat()}
+    var_s = sum((p[0] - mean_s) ** 2 for p in pairs) / (n - 1)
+    # R²: the share of the stock's daily variance the index explains.
+    r_squared = round(cov * cov / (var_i * var_s), 4) if var_s > 0 else None
+    return {"value": round(cov / var_i, 4), "observations": n, "r_squared": r_squared, "from": since.isoformat()}

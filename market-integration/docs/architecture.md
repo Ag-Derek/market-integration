@@ -214,6 +214,7 @@ market-integration/
 │   ├── main.py                    # FastAPI app, wires everything together
 │   ├── config.py                  # env-driven settings
 │   ├── company/                   # company profiles for description pages: seed, SQLite store, calculated figures, seasonality, earnings DCF
+│   ├── valuation/                 # FCF and WACC valuation behind /valuation/{symbol}: DCF, WACC, beta (docs/valuation.md)
 │   ├── watchlists/                # per-user pinned equities: validation, SQLite store behind /watchlists/me
 │   ├── identity.py                # who's asking: X-User-Id or anonymous cookie, until Symphony auth
 │   ├── metrics.py                 # /metrics snapshot + Prometheus rendering
@@ -327,7 +328,8 @@ market-integration/
 │       ├── stock.html             # single-stock page + range chart and indicators, served at /stock/{symbol}
 │       ├── indicators.js          # SMA, EMA, Bollinger, RSI (Wilder), MACD for the stock chart
 │       ├── seasonality.js         # the stock page's Seasonality view (#seasonality)
-│       ├── dcf.js                 # the stock page's DCF view (#dcf)
+│       ├── valuation.js           # the stock page's FCF and WACC panel (#dcf)
+│       ├── dcf.js                 # the earnings DCF, #dcf's fallback for companies without cash flow data
 │       ├── fixed_income.html      # bills and bonds by GFIM segment, served at /fixed-income
 │       ├── yield_curve.html       # GoG yield curve vs. a past day, fitted curve, corporates and spreads, served at /yield-curve
 │       ├── auctions.html          # T-bill auctions and new issues, served at /auctions

@@ -80,6 +80,7 @@ class CompanyOfficer(BaseModel):
 # A fiscal year's maintained fields.
 FINANCIAL_FIELDS = (
     "revenue", "net_income", "eps", "book_value", "dividend_per_share", "dividend_payment_dates",
+    "free_cash_flow", "total_debt", "cash", "interest_expense",
 )
 
 
@@ -87,7 +88,15 @@ class FinancialYear(BaseModel):
     """One fiscal year. Amounts are in `currency` units (not thousands);
     book_value is total shareholders' equity; eps and dividend_per_share
     are per share. Dividends usually come from a separate announcement
-    from the results, so each figure has its own provenance."""
+    from the results, so each figure has its own provenance.
+
+    The cash flow and balance sheet figures feed the FCF valuation
+    (docs/valuation.md): free_cash_flow is free cash flow to the firm
+    (operating cash flow less capital expenditure, with interest paid
+    added back if the statement classifies it as operating); total_debt
+    is borrowings plus lease liabilities at the year end; cash is cash
+    and cash equivalents at the year end; interest_expense is the
+    finance cost on that debt for the year."""
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     fiscal_year: int = Field(ge=1900, le=2100)
@@ -98,6 +107,17 @@ class FinancialYear(BaseModel):
     book_value: Sourced[float] = Sourced()
     dividend_per_share: Sourced[float] = Sourced()
     dividend_payment_dates: Sourced[list[date]] = Sourced()
+    free_cash_flow: Sourced[float] = Sourced()
+    total_debt: Sourced[float] = Sourced()
+    cash: Sourced[float] = Sourced()
+    interest_expense: Sourced[float] = Sourced()
+
+    @field_validator("total_debt", "cash", "interest_expense")
+    @classmethod
+    def _not_negative(cls, v: Sourced) -> Sourced:
+        if v.value is not None and v.value < 0:
+            raise ValueError(f"can't be negative, got {v.value}")
+        return v
 
 
 class Company(BaseModel):

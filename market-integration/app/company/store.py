@@ -40,7 +40,8 @@ _PROFILE_COLUMNS = _sourced_columns(PROFILE_FIELDS)
 _FINANCIAL_COLUMNS = _sourced_columns(FINANCIAL_FIELDS)
 _OFFICER_COLUMNS = ["name", "role", "display_order", "source", "as_of"]
 _COLUMN_TYPES = {"employees": "INTEGER", "shares_outstanding": "INTEGER", "revenue": "REAL",
-                 "net_income": "REAL", "eps": "REAL", "book_value": "REAL", "dividend_per_share": "REAL"}
+                 "net_income": "REAL", "eps": "REAL", "book_value": "REAL", "dividend_per_share": "REAL",
+                 "free_cash_flow": "REAL", "total_debt": "REAL", "cash": "REAL", "interest_expense": "REAL"}
 
 
 def _column_defs(columns: list[str]) -> str:

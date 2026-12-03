@@ -69,6 +69,8 @@ from app.commodities.store import CommodityStore
 from app.commodities.worldbank import WorldBankClient
 from app.company import COMPANIES
 from app.company.dcf import dcf, risk_free_rate
+from app.valuation import valuation
+from app.valuation.beta import beta as regression_beta
 from app.company.figures import INDEX_NAME, calculated_figures, with_market_cap
 from app.company.index import BASE_LEVEL, simulated_gse_ci
 from app.company.performance import Day, days
@@ -124,6 +126,7 @@ from app.models.fixed_income import (
 )
 from app.models.auction import AuctionMonitor, AuctionResultOut
 from app.models.company import Company
+from app.models.valuation import ValuationOverrides
 from app.models.econ import EconCalendar, PolicyRatePoint
 from app.models.candle import INTERVALS, Candle
 from app.models.commodity import KG_PER_BAG, KG_PER_MT, CommodityTick
@@ -823,30 +826,77 @@ async def get_dcf(
             status_code=404, detail=f"'{symbol}' is a {instrument.asset_class}; the DCF is for equities"
         )
     company = await asyncio.to_thread(company_store.get, symbol) or Company(symbol=symbol)
-    quote = processor.get_latest(symbol)
-    if isinstance(quote, MarketData):
-        price, priced_at, basis = quote.vwap, quote.timestamp, "session VWAP (GSE closing price)"
-    else:
-        now = datetime.now(timezone.utc)
-        daily = days(await aggregator.get_candles(symbol, "1d", now - FIGURES_HISTORY)) \
-            if symbol in connector.symbols else []
-        if daily:
-            price, priced_at, basis = daily[-1].close, daily[-1].on, "latest daily close (no live quote)"
-        else:
-            price, priced_at, basis = None, None, "no price"
-    try:
-        curve = fixed_income.curve(None)
-    except ValueError:
-        curve = None
+    price, priced_at, basis = await _valuation_price(symbol)
     try:
         body = dcf(
-            company, price, priced_at, basis, risk_free_rate(curve),
+            company, price, priced_at, basis, _risk_free(),
             equity_risk_premium=equity_risk_premium, discount_rate=discount_rate,
             growth=growth, terminal_growth=terminal_growth, years=years,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     return {"symbol": symbol, **body}
+
+
+async def _valuation_price(symbol: str) -> tuple[Optional[float], Optional["date | datetime"], str]:
+    """The price a valuation compares against: the session VWAP (the
+    GSE's official close), else the latest stored daily close."""
+    quote = processor.get_latest(symbol)
+    if isinstance(quote, MarketData):
+        return quote.vwap, quote.timestamp, "session VWAP (GSE closing price)"
+    now = datetime.now(timezone.utc)
+    daily = days(await aggregator.get_candles(symbol, "1d", now - FIGURES_HISTORY)) \
+        if symbol in connector.symbols else []
+    if daily:
+        return daily[-1].close, daily[-1].on, "latest daily close (no live quote)"
+    return None, None, "no price"
+
+
+def _risk_free() -> dict:
+    try:
+        curve = fixed_income.curve(None)
+    except ValueError:
+        curve = None
+    return risk_free_rate(curve)
+
+
+async def _valuation(symbol: str, overrides: ValuationOverrides) -> dict:
+    symbol = symbol.upper()
+    instrument = INSTRUMENTS.get(symbol)
+    if instrument is None:
+        raise HTTPException(status_code=404, detail=f"Unknown instrument '{symbol}'")
+    if instrument.asset_class != "equity":
+        raise HTTPException(
+            status_code=404, detail=f"'{symbol}' is a {instrument.asset_class}; the valuation is for equities"
+        )
+    company = await asyncio.to_thread(company_store.get, symbol) or Company(symbol=symbol)
+    price, priced_at, basis = await _valuation_price(symbol)
+    now = datetime.now(timezone.utc)
+    daily = days(await aggregator.get_candles(symbol, "1d", now - FIGURES_HISTORY)) \
+        if symbol in connector.symbols else []
+    b = regression_beta(daily, await gse_ci(), now.date())
+    return {"symbol": symbol, **valuation(company, price, priced_at, basis, _risk_free(), b, overrides)}
+
+
+@app.get("/valuation/{symbol}")
+async def get_valuation(symbol: str):
+    """An equity's FCF and WACC valuation with every input at its
+    default (app/valuation/, docs/valuation.md): fair value per share
+    against the price, each input with its source, the projection and a
+    WACC x terminal growth sensitivity grid. `value` is null with a
+    `reason` when an input is missing or WACC isn't above terminal
+    growth; `missing` names absent cash flow figures, and the stock page
+    then shows the earnings DCF instead. 404 for unknown symbols and for
+    bills and bonds."""
+    return await _valuation(symbol, ValuationOverrides())
+
+
+@app.post("/valuation/{symbol}")
+async def post_valuation(symbol: str, overrides: ValuationOverrides):
+    """The same valuation with the body's inputs in place of their
+    defaults; each overridden input says so. 422 for an unknown field or
+    one out of range."""
+    return await _valuation(symbol, overrides)
 
 
 # Daily history the figures need: a year for the 52-week range, total
@@ -2605,6 +2655,12 @@ async def seasonality_script():
 async def dcf_script():
     """The stock page's DCF view, over /dcf/{symbol}."""
     return FileResponse(STATIC_DIR / "dcf.js", media_type="text/javascript")
+
+
+@app.get("/static/valuation.js")
+async def valuation_script():
+    """The stock page's FCF and WACC panel (#dcf), over /valuation/{symbol}."""
+    return FileResponse(STATIC_DIR / "valuation.js", media_type="text/javascript")
 
 
 @app.get("/static/indicators.js")

@@ -21,8 +21,12 @@
   - [x] Seasonality view on the stock page (`#seasonality`): average
         return by month, year-over-year lines, monthly returns table
   - [x] Earnings DCF view on the stock page (`#dcf`, command `DCF`):
-        value per share with editable assumptions and a sensitivity table.
-        A free cash flow DCF needs cash flow data in the company files
+        value per share with editable assumptions and a sensitivity table
+  - [x] FCF and WACC valuation panel (#102, `/valuation/{symbol}`,
+        docs/valuation.md), replacing the earnings DCF on `#dcf` for
+        companies whose files have free cash flow, debt and cash. Still
+        to do: fill those figures from the annual reports, agree the
+        market risk premium source, and the screener's DCF upside column
   - [x] `/graph` page: several series (equities, GSE-CI, bond yields, FX)
         rebased to 100 on one chart
   - [x] Correlation matrix of the selected series, on returns, measured
