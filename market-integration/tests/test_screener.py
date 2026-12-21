@@ -10,7 +10,7 @@ from app.company.figures import calculated_figures
 from app.company.performance import Day
 from app.models.company import Company, FinancialYear
 from app.models.screener import ScreenerSort
-from app.screener import COLUMNS, FILTERS, Entry, screen
+from app.screener import COLUMNS, FILTERS, Entry, dcf_upside, screen
 
 TODAY = date(2026, 10, 1)
 SRC = {"source": "Test fixture", "as_of": "2025-12-31"}
@@ -20,16 +20,19 @@ def sourced(value):
     return {"value": value, **SRC}
 
 
-def entry(symbol, sector, price=None, shares=None, currency="GHS", **financial):
+def entry(symbol, sector, price=None, shares=None, currency="GHS", upside=None, **financial):
     """A company priced at its latest daily close (no live quote), with
-    one fiscal year of `financial` figures."""
+    one fiscal year of `financial` figures and a DCF `upside` (in %;
+    None: not valued)."""
     profile = {"shares_outstanding": sourced(shares)} if shares else {}
     financials = [FinancialYear(fiscal_year=2025, currency=currency,
                                 **{k: sourced(v) for k, v in financial.items()})] if financial else []
     company = Company(symbol=symbol, profile=profile, financials=financials)
     daily = [Day(TODAY, price, price, price, 100)] if price is not None else []
-    return Entry(symbol=symbol, name=f"{symbol} PLC", sector=sector,
-                 figures=calculated_figures(company, None, daily=daily, today=TODAY))
+    valued = {"value": None if upside is None else 1.0, "upside": upside,
+              "reason": "no free cash flow recorded" if upside is None else None}
+    figures = {**calculated_figures(company, None, daily=daily, today=TODAY), "dcf_upside": dcf_upside(valued)}
+    return Entry(symbol=symbol, name=f"{symbol} PLC", sector=sector, figures=figures)
 
 
 @pytest.fixture
@@ -228,7 +231,7 @@ def test_endpoint_sector_and_sort(client):
 def test_endpoint_rejects_an_unknown_sector_or_sort(client):
     bad = client.get("/screener/results", params={"sector": "Shipping"})
     assert bad.status_code == 400 and "no company in sector" in bad.json()["detail"]
-    assert client.get("/screener/results", params={"sort": "dcf_upside"}).status_code == 422
+    assert client.get("/screener/results", params={"sort": "fair_value"}).status_code == 422
 
 
 def test_the_screener_page_is_served_and_shows_formulas_on_hover(client):
@@ -239,3 +242,50 @@ def test_the_screener_page_is_served_and_shows_formulas_on_hover(client):
     assert "th.title = c.formula" in page.text  # column headings
     assert "td.title = figure.formula" in page.text  # each cell, and an n/a's reason
     assert "MarketSearch.mount(" in page.text
+
+
+# ---------------------------------------------------------------- DCF upside
+
+def test_dcf_upside_sorts_highest_first_with_unvalued_last():
+    rows = [entry("AAA", "Banking", price=10.0, upside=-5.0), entry("BBB", "Banking", price=10.0),
+            entry("CCC", "Banking", price=10.0, upside=30.0)]
+    result = screen(rows, sort=ScreenerSort.dcf_upside)
+    assert symbols(result) == ["CCC", "AAA", "BBB"]
+    bbb = result.rows[-1].dcf_upside
+    assert bbb.value is None and bbb.reason == "no free cash flow recorded"
+
+
+def test_dcf_upside_without_a_price_says_so():
+    fig = dcf_upside({"value": 12.5, "upside": None, "reason": None})
+    assert fig["value"] is None and fig["reason"] == "no price"
+
+
+def test_endpoint_dcf_upside_matches_the_valuation_panel(client):
+    rows = client.get("/screener/results", params={"sort": "dcf_upside"}).json()["rows"]
+    for row in rows:
+        v = client.get(f"/valuation/{row['symbol']}").json()
+        assert row["dcf_upside"]["value"] == v["upside"]
+        if v["value"] is None:
+            assert row["dcf_upside"]["reason"] == v["reason"]
+
+
+def test_endpoint_dcf_upside_for_a_valued_company_matches_the_panel(client, monkeypatch):
+    import app.main as main
+    from app.models.company import CompanyProfile, Sourced
+
+    def src(v):
+        return Sourced(value=v, source="Test fixture", as_of=date(2026, 3, 31))
+    valued = Company(
+        symbol="MTNGH", profile=CompanyProfile(shares_outstanding=src(12_000_000_000)),
+        financials=[FinancialYear(fiscal_year=2025, currency="GHS", eps=src(0.5), free_cash_flow=src(6e9),
+                                  total_debt=src(2e9), cash=src(1e9), interest_expense=src(3e8))],
+    )
+    real_get = main.company_store.get
+    monkeypatch.setattr(main.company_store, "get", lambda s: valued if s == "MTNGH" else real_get(s))
+
+    panel = client.get("/valuation/MTNGH").json()
+    assert panel["upside"] is not None, panel["reason"]
+    rows = client.get("/screener/results", params={"sort": "dcf_upside"}).json()["rows"]
+    assert rows[0]["symbol"] == "MTNGH"  # the only company valued, so first
+    assert rows[0]["dcf_upside"] == {"value": panel["upside"], "reason": None,
+                                     "formula": "(DCF fair value per share / price - 1) x 100"}
