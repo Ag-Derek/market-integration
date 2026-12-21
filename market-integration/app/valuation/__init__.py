@@ -55,6 +55,13 @@ def _year(financials: list[FinancialYear], fiscal_year: int) -> Optional[Financi
     return next((f for f in financials if f.fiscal_year == fiscal_year and f.currency == QUOTE_CURRENCY), None)
 
 
+def base_year(financials: list[FinancialYear]) -> Optional[FinancialYear]:
+    """The year the projection starts from: the latest GHS year with free
+    cash flow. None means the company can't be valued yet."""
+    ghs = [f for f in financials if f.currency == QUOTE_CURRENCY and f.free_cash_flow.value is not None]
+    return max(ghs, key=lambda f: f.fiscal_year) if ghs else None
+
+
 def valuation(
     company: Optional[Company],
     price: Optional[float],
@@ -70,8 +77,7 @@ def valuation(
     shares = shares_field.value if shares_field else None
 
     # ---- company-file figures, all from the latest GHS year with FCF
-    ghs = [f for f in financials if f.currency == QUOTE_CURRENCY and f.free_cash_flow.value is not None]
-    base = max(ghs, key=lambda f: f.fiscal_year) if ghs else None
+    base = base_year(financials)
     if base is None:
         missing = list(CASH_FLOW_FIELDS)
         base_reason = _missing("free_cash_flow", financials)

@@ -26,6 +26,13 @@ two can't disagree. Every figure carries its formula, shown on hover.
 | P/B | market cap / book value (total shareholders' equity) | x |
 | Dividend yield | latest dividend per share / price x 100 | % |
 | ROE | net income / book value x 100 (latest year with both) | % |
+| DCF upside | (DCF fair value per share / price - 1) x 100 | % |
+
+DCF upside is the FCF and WACC valuation's (`app/valuation/`,
+`docs/valuation.md`) at its default inputs: the figure the stock page's
+valuation panel opens with, before any override. It is null, with the
+valuation's reason, when the company has no cash flow data yet, reports
+in another currency, or its WACC isn't above terminal growth.
 
 Ratios are never taken between currencies: a company reporting in USD,
 AUD or GMD has null ratios ("eps only reported in another currency").
@@ -70,8 +77,8 @@ value`.
 
 `sort` is one of `dividend_yield` (default, highest first), `pe_ratio`
 (lowest first), `price_to_book` (lowest first), `return_on_equity`
-(highest first), `market_cap` (largest first) or `symbol`. Ties are in
-symbol order. DCF upside joins once the DCF panel exists.
+(highest first), `market_cap` (largest first), `dcf_upside` (highest
+first) or `symbol`. Ties are in symbol order.
 
 ## The page
 
