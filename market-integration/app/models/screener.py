@@ -14,13 +14,13 @@ from pydantic import BaseModel
 class ScreenerSort(str, Enum):
     """What the rows can be ordered by. Each has a fixed direction, the
     one a screen usually wants: highest yield, ROE and market cap first,
-    cheapest P/E and P/B first. DCF upside joins once the DCF panel
-    exists."""
+    cheapest P/E and P/B first, highest DCF upside first."""
     dividend_yield = "dividend_yield"
     pe_ratio = "pe_ratio"
     price_to_book = "price_to_book"
     return_on_equity = "return_on_equity"
     market_cap = "market_cap"
+    dcf_upside = "dcf_upside"
     symbol = "symbol"
 
 
@@ -51,6 +51,7 @@ class ScreenerRow(BaseModel):
     price_to_book: ScreenerFigure
     dividend_yield: ScreenerFigure
     return_on_equity: ScreenerFigure
+    dcf_upside: ScreenerFigure
 
 
 class ScreenerFilter(BaseModel):

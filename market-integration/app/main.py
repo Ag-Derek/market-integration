@@ -69,14 +69,14 @@ from app.commodities.store import CommodityStore
 from app.commodities.worldbank import WorldBankClient
 from app.company import COMPANIES
 from app.company.dcf import dcf, risk_free_rate
-from app.valuation import valuation
+from app.valuation import base_year, valuation
 from app.valuation.beta import beta as regression_beta
 from app.company.figures import INDEX_NAME, calculated_figures, with_market_cap
 from app.company.index import BASE_LEVEL, simulated_gse_ci
 from app.company.performance import Day, days
 from app.company.seasonality import seasonality
 from app.company.store import CompanyStore
-from app.screener import Entry as ScreenerEntry, screen
+from app.screener import Entry as ScreenerEntry, dcf_upside, screen
 from app.connectors.composite_connector import CompositeConnector
 from app.connectors.depository import Depository, EmailDepository, MockDepository, OutboxSender, SmtpSender
 from app.connectors.fixed_income_connector import MockFixedIncomeConnector
@@ -860,7 +860,7 @@ def _risk_free() -> dict:
     return risk_free_rate(curve)
 
 
-async def _valuation(symbol: str, overrides: ValuationOverrides) -> dict:
+async def _valuation(symbol: str, overrides: ValuationOverrides, risk_free: Optional[dict] = None) -> dict:
     symbol = symbol.upper()
     instrument = INSTRUMENTS.get(symbol)
     if instrument is None:
@@ -875,7 +875,8 @@ async def _valuation(symbol: str, overrides: ValuationOverrides) -> dict:
     daily = days(await aggregator.get_candles(symbol, "1d", now - FIGURES_HISTORY)) \
         if symbol in connector.symbols else []
     b = regression_beta(daily, await gse_ci(), now.date())
-    return {"symbol": symbol, **valuation(company, price, priced_at, basis, _risk_free(), b, overrides)}
+    rf = risk_free if risk_free is not None else _risk_free()
+    return {"symbol": symbol, **valuation(company, price, priced_at, basis, rf, b, overrides)}
 
 
 @app.get("/valuation/{symbol}")
@@ -1181,6 +1182,20 @@ async def commands_resolve(q: str = ""):
     return resolve_command(q, INSTRUMENTS)
 
 
+async def _screener_upside(symbol: str, today: date, risk_free: dict) -> dict:
+    """A company's DCF upside at default inputs, from the same valuation
+    as GET /valuation/{symbol}. A company with no cash flow data skips
+    the price and beta lookups: its reason doesn't depend on them."""
+    company = await asyncio.to_thread(company_store.get, symbol) or Company(symbol=symbol)
+    if base_year(list(company.financials)) is None:
+        no_beta = regression_beta([], [], today)
+        return dcf_upside(valuation(company, None, None, "no price", risk_free, no_beta))
+    try:
+        return dcf_upside(await _valuation(symbol, ValuationOverrides(), risk_free))
+    except HTTPException as e:  # not an equity
+        return dcf_upside({"value": None, "upside": None, "reason": e.detail})
+
+
 @app.get("/screener/results", response_model=ScreenerResult)
 async def screener_results(
     sector: Optional[str] = None,
@@ -1194,23 +1209,26 @@ async def screener_results(
     """The stock screener (Bloomberg's EQS, #99): every company with a
     file in data/companies/ and its price, market cap, P/E, P/B,
     dividend yield and ROE, as its description page calculates them
-    (app/company/figures.py). Optional `sector` (case-insensitive; 400
+    (app/company/figures.py), and its DCF upside, as the stock page's
+    valuation panel calculates it at default inputs (app/valuation/). Optional `sector` (case-insensitive; 400
     if no company is in it) and bounds, all inclusive. A company without
     a filtered figure is left out and counted per filter in `filters`,
     with the figure's reasons; never treated as zero. `sort` orders the
     rows (highest yield, ROE, market cap first; lowest P/E, P/B first);
     rows without the sort figure go last. See docs/screener.md."""
     now = datetime.now(timezone.utc)
+    listed = [(s, c, INSTRUMENTS[s]) for s, c in COMPANIES.items() if s in INSTRUMENTS]
+    # Fit the curve and build the index once, not once per company.
+    risk_free = _risk_free()
+    await gse_ci()
+    upsides = await asyncio.gather(*(_screener_upside(s, now.date(), risk_free) for s, _, _ in listed))
     entries = []
-    for symbol, company in COMPANIES.items():
-        instrument = INSTRUMENTS.get(symbol)
-        if instrument is None:
-            continue
+    for (symbol, company, instrument), upside in zip(listed, upsides):
         quote = processor.get_latest(symbol)
         quote = quote if isinstance(quote, MarketData) else None
         # The latest close only matters without a live quote.
         daily = [] if quote else days(await aggregator.get_candles(symbol, "1d", now - FIGURES_HISTORY))
-        figures = calculated_figures(company, quote, daily=daily[-1:], today=now.date())
+        figures = {**calculated_figures(company, quote, daily=daily[-1:], today=now.date()), "dcf_upside": upside}
         entries.append(ScreenerEntry(symbol=symbol, name=instrument.name, sector=instrument.sector, figures=figures))
     try:
         return screen(
