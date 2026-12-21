@@ -10,6 +10,9 @@ P/E, a dividend yield nobody has recorded, a ratio not taken because
 the company reports in another currency) is left out and counted, with
 the figure's reason, never treated as zero. Sorting never drops a row:
 companies without the sort figure go last. See docs/screener.md.
+
+DCF upside is the FCF and WACC valuation's (app/valuation/, #102) at
+its default inputs, the same figure the stock page's panel opens with.
 """
 
 from dataclasses import dataclass
@@ -35,7 +38,9 @@ COLUMNS = (
     ("price_to_book", "P/B", "x", "market cap / book value"),
     ("dividend_yield", "Div. yield", "%", "dividend per share / price x 100"),
     ("return_on_equity", "ROE", "%", "net income / book value x 100"),
+    ("dcf_upside", "DCF upside", "%", "(DCF fair value per share / price - 1) x 100"),
 )
+DCF_UPSIDE_FORMULA = COLUMNS[-1][3]
 
 # Query parameter -> (figure, bound, label). A min keeps value >= threshold,
 # a max value <= threshold; both inclusive.
@@ -54,13 +59,25 @@ DESCENDING = {
     ScreenerSort.price_to_book: False,
     ScreenerSort.return_on_equity: True,
     ScreenerSort.market_cap: True,
+    ScreenerSort.dcf_upside: True,
 }
+
+
+def dcf_upside(valuation: dict) -> dict:
+    """The DCF upside figure from a valuation() result: null with the
+    valuation's reason when there is no fair value, or "no price" when
+    there is one but nothing to compare it to."""
+    if valuation["value"] is None:
+        reason = valuation["reason"]
+    else:
+        reason = None if valuation["upside"] is not None else "no price"
+    return {"value": valuation["upside"], "formula": DCF_UPSIDE_FORMULA, "reason": reason}
 
 
 @dataclass(frozen=True)
 class Entry:
     """One company to screen: its instrument master name and sector, and
-    calculated_figures() for it."""
+    calculated_figures() for it plus `dcf_upside` (dcf_upside())."""
     symbol: str
     name: str
     sector: str
